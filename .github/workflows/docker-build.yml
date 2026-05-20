@@ -1,0 +1,35 @@
+name: Docker Build
+
+on:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  docker-build:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        include:
+          - name: api-gateway
+            context: microservices/api-gateway
+          - name: auth-service
+            context: microservices/auth-service
+          - name: product-service
+            context: microservices/product-service
+          - name: inventory-service
+            context: microservices/inventory-service
+          - name: order-service
+            context: microservices/order-service
+          - name: notification-service
+            context: microservices/notification-service
+          - name: ecommerce-monolith
+            context: monolith
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t ${{ matrix.name }}:ci ./${{ matrix.context }}

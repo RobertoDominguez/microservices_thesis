@@ -1,0 +1,257 @@
+services:
+  api-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    depends_on:
+      - auth-service
+      - product-service
+      - inventory-service
+      - order-service
+      - notification-service
+    networks:
+      - ecommerce-net
+
+  auth-service:
+    build:
+      context: ../auth-service
+      dockerfile: Dockerfile.dev
+    container_name: auth-service
+    ports:
+      - "8081:8081"
+    volumes:
+      - ../auth-service:/app
+    env_file:
+      - ../auth-service/.env
+    depends_on:
+      - auth-postgres
+    networks:
+      - ecommerce-net
+
+  product-service:
+    build:
+      context: ../product-service
+      dockerfile: Dockerfile.dev
+    container_name: product-service
+    ports:
+      - "8082:8082"
+    volumes:
+      - ../product-service:/app
+    env_file:
+      - ../product-service/.env
+    depends_on:
+      - product-postgres
+      - inventory-service
+      - redis
+      - elasticsearch
+    networks:
+      - ecommerce-net
+
+  inventory-service:
+    build:
+      context: ../inventory-service
+      dockerfile: Dockerfile.dev
+    container_name: inventory-service
+    ports:
+      - "8083:8083"
+      - "9093:9093"
+    volumes:
+      - ../inventory-service:/app
+    env_file:
+      - ../inventory-service/.env
+    depends_on:
+      - inventory-postgres
+    networks:
+      - ecommerce-net
+
+  auth-postgres:
+    image: postgres:16
+    container_name: auth-postgres
+    environment:
+      POSTGRES_USER: ecommerce
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: auth_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - auth_postgres_data:/var/lib/postgresql/data
+    networks:
+      - ecommerce-net
+
+  product-postgres:
+    image: postgres:16
+    container_name: product-postgres
+    environment:
+      POSTGRES_USER: ecommerce
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: products_db
+    ports:
+      - "5434:5432"
+    volumes:
+      - product_postgres_data:/var/lib/postgresql/data
+    networks:
+      - ecommerce-net
+
+  inventory-postgres:
+    image: postgres:16
+    container_name: inventory-postgres
+    environment:
+      POSTGRES_USER: ecommerce
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: inventory_db
+    ports:
+      - "5435:5432"
+    volumes:
+      - inventory_postgres_data:/var/lib/postgresql/data
+    networks:
+      - ecommerce-net
+
+  order-service:
+    build:
+      context: ../order-service
+      dockerfile: Dockerfile.dev
+    container_name: order-service
+    ports:
+      - "8084:8084"
+    volumes:
+      - ../order-service:/app
+    env_file:
+      - ../order-service/.env
+    depends_on:
+      - order-postgres
+      - product-service
+      - inventory-service
+      - rabbitmq
+    networks:
+      - ecommerce-net
+
+  order-postgres:
+    image: postgres:16
+    container_name: order-postgres
+    environment:
+      POSTGRES_USER: ecommerce
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: orders_db
+    ports:
+      - "5436:5432"
+    volumes:
+      - order_postgres_data:/var/lib/postgresql/data
+    networks:
+      - ecommerce-net
+
+  notification-service:
+    build:
+      context: ../notification-service
+      dockerfile: Dockerfile.dev
+    container_name: notification-service
+    ports:
+      - "8085:8085"
+    volumes:
+      - ../notification-service:/app
+    env_file:
+      - ../notification-service/.env
+    depends_on:
+      - notification-postgres
+      - rabbitmq
+    networks:
+      - ecommerce-net
+
+  notification-postgres:
+    image: postgres:16
+    container_name: notification-postgres
+    environment:
+      POSTGRES_USER: ecommerce
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: notifications_db
+    ports:
+      - "5437:5432"
+    volumes:
+      - notification_postgres_data:/var/lib/postgresql/data
+    networks:
+      - ecommerce-net
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: ecommerce-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ecommerce
+      RABBITMQ_DEFAULT_PASS: secret
+    networks:
+      - ecommerce-net
+
+  redis:
+    image: redis:7
+    container_name: ecommerce-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - ecommerce-net
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.0
+    container_name: ecommerce-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - ecommerce-net
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: ecommerce-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml
+    depends_on:
+      - api-gateway
+      - auth-service
+      - product-service
+      - inventory-service
+      - order-service
+      - notification-service
+    networks:
+      - ecommerce-net
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: ecommerce-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - ecommerce-net
+
+volumes:
+  auth_postgres_data:
+  product_postgres_data:
+  inventory_postgres_data:
+  order_postgres_data:
+  notification_postgres_data:
+  elasticsearch_data:
+  grafana_data:
+
+networks:
+  ecommerce-net:
+    driver: bridge
